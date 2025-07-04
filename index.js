@@ -28,7 +28,7 @@ async function run() {
 
     const recipeCollection = client.db("recipeDB").collection("recipes");
 
-    // ✅ Update old recipes that don't have likeCount
+    // ✅ Update old recipes that don't have likeCount...
     const updateResult = await recipeCollection.updateMany(
       { likeCount: { $exists: false } },
       { $set: { likeCount: 0 } }
