@@ -104,7 +104,7 @@ async function run() {
         const topRecipes = await recipeCollection
           .find()
           .sort({ likeCount: -1 })
-          .limit(5)
+          .limit(6)
           .toArray();
         res.json(topRecipes);
       } catch (error) {
