@@ -10,7 +10,7 @@ const port = process.env.PORT || 3000;
 app.use(cors());
 app.use(express.json());
 
-// MongoDB URI এবং ক্লায়েন্ট সেটআপ
+// MongoDB URI
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.y7n1te0.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
 
 const client = new MongoClient(uri, {
@@ -23,18 +23,24 @@ const client = new MongoClient(uri, {
 
 async function run() {
   try {
-    // MongoDB কানেক্ট
     await client.connect();
     console.log("✅ MongoDB connected successfully!");
 
     const recipeCollection = client.db("recipeDB").collection("recipes");
+
+    // ✅ Update old recipes that don't have likeCount
+    const updateResult = await recipeCollection.updateMany(
+      { likeCount: { $exists: false } },
+      { $set: { likeCount: 0 } }
+    );
+    console.log(`🔧 ${updateResult.modifiedCount} old recipes updated with likeCount = 0`);
 
     // Root route
     app.get('/', (req, res) => {
       res.send('Hello Bangladesh! Server is running. 🇧🇩');
     });
 
-    // ✅ ১. GET - ইউজারের রেসিপি অথবা সব রেসিপি
+    // GET user's or all recipes
     app.get('/add-recipes', async (req, res) => {
       try {
         const email = req.query.email;
@@ -47,19 +53,19 @@ async function run() {
       }
     });
 
-    // ✅ ২. DELETE - রেসিপি মুছে ফেলা
+    // DELETE recipe
     app.delete('/add-recipes/:id', async (req, res) => {
       try {
         const id = req.params.id;
         const result = await recipeCollection.deleteOne({ _id: new ObjectId(id) });
-        res.json(result); // { deletedCount: 1 }
+        res.json(result);
       } catch (error) {
         console.error(error);
         res.status(500).json({ error: "Failed to delete recipe" });
       }
     });
 
-    // ✅ ৩. PUT - রেসিপি আপডেট করা
+    // PUT (Update) recipe
     app.put('/add-recipes/:id', async (req, res) => {
       try {
         const id = req.params.id;
@@ -77,10 +83,13 @@ async function run() {
       }
     });
 
-    // ✅ ৪. POST - নতুন রেসিপি যোগ করা
+    // POST new recipe
     app.post('/add-recipes', async (req, res) => {
       try {
         const recipe = req.body;
+        if (recipe.likeCount === undefined) {
+          recipe.likeCount = 0;
+        }
         const result = await recipeCollection.insertOne(recipe);
         res.json(result);
       } catch (error) {
@@ -89,15 +98,14 @@ async function run() {
       }
     });
 
-    // ✅ ৫. GET - Top Recipes (by likeCount descending)
+    // GET top 5 recipes
     app.get('/top-recipes', async (req, res) => {
       try {
         const topRecipes = await recipeCollection
           .find()
-          .sort({ likeCount: -1 }) // বেশি লাইক আগে
+          .sort({ likeCount: -1 })
           .limit(5)
           .toArray();
-
         res.json(topRecipes);
       } catch (error) {
         console.error(error);
@@ -105,15 +113,16 @@ async function run() {
       }
     });
 
+    // GET recipe by ID
     app.get('/recipes-details/:id', async (req, res) => {
       try {
         const id = req.params.id;
         const recipe = await recipeCollection.findOne({ _id: new ObjectId(id) });
-    
+
         if (!recipe) {
           return res.status(404).json({ error: "Recipe not found" });
         }
-    
+
         res.json(recipe);
       } catch (error) {
         console.error(error);
@@ -121,24 +130,29 @@ async function run() {
       }
     });
 
-    // PATCH route to like a recipe
-app.patch('/recipes-details/:id/like', async (req, res) => {
-  try {
-    const id = req.params.id;
-    const result = await recipeCollection.updateOne(
-      { _id: new ObjectId(id) },
-      { $inc: { likes: 1 } }
-    );
-    res.json({ success: true, result });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: 'Failed to like recipe' });
-  }
-});
+    // PATCH like a recipe (return updated likeCount)
+    app.patch('/recipes-details/:id/like', async (req, res) => {
+      try {
+        const id = req.params.id;
 
-    
+        const updated = await recipeCollection.findOneAndUpdate(
+          { _id: new ObjectId(id) },
+          { $inc: { likeCount: 1 } },
+          { returnDocument: "after" }
+        );
 
-    // ✅ সার্ভার শুরু
+        if (!updated.value) {
+          return res.status(404).json({ error: "Recipe not found" });
+        }
+
+        res.json({ likeCount: updated.value.likeCount });
+      } catch (error) {
+        console.error(error);
+        res.status(500).json({ error: 'Failed to like recipe' });
+      }
+    });
+
+    // Start server
     app.listen(port, () => {
       console.log(`🚀 Server running on http://localhost:${port}`);
     });
