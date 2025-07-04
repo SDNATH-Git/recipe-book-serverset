@@ -98,7 +98,7 @@ async function run() {
       }
     });
 
-    // GET top 5 recipes
+    // GET top 5 recipes..
     app.get('/top-recipes', async (req, res) => {
       try {
         const topRecipes = await recipeCollection
